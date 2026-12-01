@@ -1,0 +1,2204 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>NotenManager Pro – Cloud-Sync &amp; Offline-Notenrechner</title>
+
+  <!-- iOS & iPadOS Web-App / Vollbild-Unterstützung -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="NotenManager" />
+  <meta name="theme-color" content="#2563eb" />
+  <link id="appleTouchIcon" rel="apple-touch-icon" href="" />
+  <link id="pwaManifest" rel="manifest" href="" />
+
+  <!-- Supabase JS SDK v2 -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+  <style>
+    :root {
+      --bg: #f4f6fa;
+      --surface: #ffffff;
+      --surface-alt: #f8fafc;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --text-muted: #64748b;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --primary-soft: #eff6ff;
+      --success: #16a34a;
+      --success-soft: #dcfce7;
+      --warning: #d97706;
+      --warning-soft: #fef3c7;
+      --danger: #dc2626;
+      --danger-soft: #fee2e2;
+      --radius: 12px;
+      --shadow: 0 4px 20px rgba(15, 23, 42, 0.06);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+      min-height: 100vh;
+      padding-top: env(safe-area-inset-top);
+      padding-bottom: env(safe-area-inset-bottom);
+      padding-left: env(safe-area-inset-left);
+      padding-right: env(safe-area-inset-right);
+    }
+
+    /* Top Header */
+    header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      position: sticky;
+      top: 0;
+      z-index: 30;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .brand-icon {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #2563eb, #1d4ed8);
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: 18px;
+      flex-shrink: 0;
+    }
+    .brand h1 { font-size: 17px; font-weight: 700; }
+    .brand span { font-size: 12px; color: var(--text-muted); display: block; }
+
+    .header-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* Buttons & Inputs */
+    button, select, input, textarea {
+      font-family: inherit;
+      font-size: 13.5px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 9px 13px;
+      min-height: 38px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      white-space: nowrap;
+      touch-action: manipulation;
+    }
+    .btn:hover { background: var(--surface-alt); border-color: #cbd5e1; }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-primary {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+    }
+    .btn-primary:hover { background: var(--primary-hover); border-color: var(--primary-hover); }
+    .btn-success {
+      background: var(--success);
+      color: #fff;
+      border-color: var(--success);
+    }
+    .btn-danger {
+      color: var(--danger);
+      border-color: #fecaca;
+      background: #fff;
+    }
+    .btn-danger:hover { background: var(--danger-soft); }
+    .btn-sm { padding: 6px 10px; min-height: 34px; font-size: 12.5px; }
+    .btn-active-privacy {
+      background: #1e293b;
+      color: #fff;
+      border-color: #1e293b;
+    }
+    .btn-active-privacy:hover { background: #334155; border-color: #334155; }
+
+    /* Save / Cloud Status Indicator */
+    .save-status {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      padding: 6px 11px;
+      border-radius: 999px;
+      background: var(--success-soft);
+      color: #166534;
+      font-weight: 600;
+    }
+    .save-status.syncing {
+      background: var(--primary-soft);
+      color: var(--primary-hover);
+    }
+    .save-status.offline-local {
+      background: #f1f5f9;
+      color: #475569;
+    }
+    .save-status.unsaved-cloud {
+      background: var(--warning-soft);
+      color: #92400e;
+    }
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    /* Main Layout */
+    .container {
+      max-width: 1380px;
+      margin: 20px auto;
+      padding: 0 16px 60px;
+    }
+
+    /* DSGVO Tip Banner */
+    .dsgvo-banner {
+      background: #fffbeb;
+      border: 1px solid #fde68a;
+      color: #92400e;
+      border-radius: var(--radius);
+      padding: 10px 14px;
+      margin-bottom: 14px;
+      font-size: 12.5px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    /* Course Bar */
+    .course-bar {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 18px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      box-shadow: var(--shadow);
+      margin-bottom: 16px;
+    }
+
+    .course-selector-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .course-select {
+      padding: 8px 12px;
+      min-height: 38px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      font-weight: 600;
+      font-size: 15px;
+      background: var(--surface-alt);
+      min-width: 220px;
+    }
+
+    .course-stats {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+    .stat-pill {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 12px;
+      font-size: 12.5px;
+    }
+    .stat-pill strong { font-size: 14px; color: var(--primary); }
+
+    /* Sub-Class / Stammklassen Filter Bar */
+    .filter-bar {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 10px 16px;
+      margin-bottom: 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .filter-pills {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+    .filter-pill {
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      color: var(--text);
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.12s;
+      touch-action: manipulation;
+    }
+    .filter-pill.active {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+    }
+
+    /* Category Pills Bar */
+    .categories-panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 18px;
+      margin-bottom: 16px;
+      box-shadow: var(--shadow);
+    }
+    .panel-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    .panel-title {
+      font-size: 13px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+    }
+    .weight-warning {
+      font-size: 12.5px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-weight: 600;
+    }
+    .weight-ok { background: var(--success-soft); color: #166534; }
+    .weight-warn { background: var(--warning-soft); color: #92400e; }
+
+    .category-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .cat-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      font-size: 13px;
+    }
+    .cat-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+    }
+    .cat-weight {
+      font-weight: 700;
+      background: #fff;
+      padding: 1px 6px;
+      border-radius: 5px;
+      border: 1px solid var(--border);
+      font-size: 12px;
+    }
+
+    /* Gradebook Table */
+    .table-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+    .table-toolbar {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: var(--surface-alt);
+    }
+    .table-wrapper {
+      overflow-x: auto;
+      width: 100%;
+      -webkit-overflow-scrolling: touch;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 720px;
+    }
+    th, td {
+      border-bottom: 1px solid var(--border);
+      border-right: 1px solid var(--border);
+      padding: 9px 10px;
+      text-align: center;
+      font-size: 13.5px;
+    }
+    th:last-child, td:last-child { border-right: none; }
+
+    /* Sticky Student Column */
+    th.sticky-col, td.sticky-col {
+      position: sticky;
+      left: 0;
+      background: var(--surface);
+      z-index: 10;
+      text-align: left;
+      min-width: 195px;
+      max-width: 250px;
+      box-shadow: 2px 0 6px rgba(15, 23, 42, 0.04);
+    }
+    thead th.sticky-col { background: #f1f5f9; z-index: 15; }
+
+    thead th {
+      background: #f1f5f9;
+      font-weight: 600;
+      color: var(--text);
+      vertical-align: bottom;
+    }
+    .th-cat-badge {
+      display: inline-block;
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 4px;
+      color: #fff;
+      margin-bottom: 4px;
+    }
+    .th-title {
+      font-size: 13px;
+      font-weight: 700;
+      display: block;
+    }
+    .th-meta {
+      font-size: 11px;
+      color: var(--text-muted);
+      font-weight: 400;
+      display: block;
+      margin-top: 2px;
+    }
+    .th-actions {
+      margin-top: 4px;
+      display: flex;
+      justify-content: center;
+      gap: 6px;
+    }
+    .icon-btn {
+      background: none;
+      border: none;
+      cursor: pointer;
+      color: var(--text-muted);
+      font-size: 14px;
+      padding: 4px 6px;
+      border-radius: 6px;
+      touch-action: manipulation;
+    }
+    .icon-btn:hover { background: rgba(0,0,0,0.06); color: var(--text); }
+
+    /* Student Name & Sub-Class Badge */
+    .student-cell {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .student-name-wrap {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+      cursor: pointer;
+      padding: 4px 6px;
+      border-radius: 6px;
+      width: 100%;
+    }
+    .student-name-wrap:hover { background: var(--surface-alt); }
+    .stamm-badge {
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 5px;
+      letter-spacing: 0.02em;
+      flex-shrink: 0;
+    }
+
+    /* Grade Inputs */
+    .grade-input {
+      width: 68px;
+      min-height: 36px;
+      padding: 5px 6px;
+      text-align: center;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      font-weight: 600;
+      font-size: 15px;
+      background: #fff;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    .grade-input:focus {
+      outline: none;
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+    }
+    .computed-grade {
+      display: block;
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    /* Summary Columns */
+    .cat-avg-col { background: #fafcff; font-weight: 600; color: #334155; }
+    .total-avg-col {
+      background: #eff6ff;
+      font-weight: 700;
+      font-size: 14.5px;
+      color: var(--primary-hover);
+      min-width: 95px;
+    }
+    .grade-good { color: #15803d; }
+    .grade-mid { color: #b45309; }
+    .grade-bad { color: #b91c1c; }
+
+    tfoot td {
+      background: #f8fafc;
+      font-weight: 700;
+      color: var(--text-muted);
+      font-size: 12.5px;
+    }
+
+    /* Modals */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.48);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 50;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--surface);
+      border-radius: 14px;
+      max-width: 580px;
+      width: 100%;
+      max-height: 90vh;
+      overflow-y: auto;
+      padding: 22px;
+      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.2);
+    }
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 16px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    .modal-header h2 { font-size: 17px; }
+    .form-group { margin-bottom: 14px; }
+    .form-group label {
+      display: block;
+      font-size: 13px;
+      font-weight: 600;
+      margin-bottom: 5px;
+    }
+    .form-control {
+      width: 100%;
+      padding: 9px 11px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      font-size: 14.5px;
+    }
+    .form-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+    .hint { font-size: 12px; color: var(--text-muted); margin-top: 4px; }
+    .modal-footer {
+      display: flex;
+      justify-content: flex-end;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 18px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+    }
+
+    .sql-box {
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 11.5px;
+      line-height: 1.45;
+      overflow-x: auto;
+      white-space: pre;
+      margin-top: 6px;
+    }
+
+    .snapshot-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      margin-bottom: 6px;
+      background: var(--surface-alt);
+      font-size: 12.5px;
+    }
+
+    .cat-edit-row {
+      display: grid;
+      grid-template-columns: 32px 1fr 80px 36px;
+      gap: 8px;
+      align-items: center;
+      margin-bottom: 8px;
+    }
+
+    .confirm-box { max-width: 400px; text-align: left; }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      bottom: calc(20px + env(safe-area-inset-bottom));
+      right: 20px;
+      left: 20px;
+      max-width: 440px;
+      margin-left: auto;
+      background: #0f172a;
+      color: #fff;
+      padding: 11px 16px;
+      border-radius: 10px;
+      font-size: 13.5px;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+      opacity: 0;
+      transform: translateY(10px);
+      pointer-events: none;
+      transition: all 0.2s ease;
+      z-index: 100;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+
+    @media (max-width: 640px) {
+      .form-row { grid-template-columns: 1fr; }
+      header { padding: 10px 14px; }
+      .course-select { min-width: 170px; width: 100%; }
+      th.sticky-col, td.sticky-col { min-width: 155px; max-width: 185px; }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <div class="brand-icon">N</div>
+    <div>
+      <h1>NotenManager Pro</h1>
+      <span>Echtzeit Cloud-Sync &bull; Windows, iPad &amp; iPhone</span>
+    </div>
+  </div>
+
+  <div class="header-actions">
+    <div id="saveStatus" class="save-status offline-local" title="Speicher- und Synchronisationsstatus">
+      <span class="status-dot"></span>
+      <span id="saveStatusText">Offline (lokal gesichert)</span>
+    </div>
+
+    <button id="privacyToggleBtn" class="btn" onclick="togglePrivacyMode()" title="Blickschutz im Klassenzimmer: Schülernamen auf Initialen kürzen">
+      👁️ Blickschutz: Aus
+    </button>
+
+    <button class="btn btn-primary" onclick="openCloudModal()">
+      ☁️ Cloud-Sync
+    </button>
+
+    <button class="btn" onclick="openBackupModal()">
+      💾 Backup
+    </button>
+  </div>
+</header>
+
+<div class="container">
+  <!-- DSGVO Reminder Banner -->
+  <div class="dsgvo-banner" id="dsgvoBanner">
+    <span>🛡️ <strong>Datenschutz-Tipp (DSGVO):</strong> Nutze bei aktivem Online-Sync bevorzugt <strong>Kürzel oder Pseudonyme</strong> (z. B. <code>S01</code> oder <code>B., Lu.</code>) statt Klarnamen und lege die Zuordnungsliste offline ab.</span>
+    <button class="icon-btn" onclick="document.getElementById('dsgvoBanner').style.display='none'" title="Ausblenden">✕</button>
+  </div>
+
+  <!-- Course Selection & Stats -->
+  <div class="course-bar">
+    <div class="course-selector-group">
+      <select id="courseSelect" class="course-select" onchange="switchCourse(this.value)"></select>
+      <button class="btn btn-primary btn-sm" onclick="openCourseModal(false)">+ Neuer Kurs / Klasse</button>
+      <button class="btn btn-sm" onclick="openCourseModal(true)">⚙️ Kurs bearbeiten</button>
+    </div>
+
+    <div class="course-stats" id="courseStats"></div>
+  </div>
+
+  <!-- Sub-Class / Stammklassen Filter Bar -->
+  <div class="filter-bar" id="subClassBar" style="display:none;">
+    <div class="filter-pills" id="subClassPills"></div>
+    <div style="display:flex; align-items:center; gap:8px;">
+      <label for="sortSelect" style="font-size:12.5px; color:var(--text-muted); font-weight:600;">Sortierung:</label>
+      <select id="sortSelect" class="btn btn-sm" onchange="changeSortMode(this.value)">
+        <option value="name">Alphabetisch (Name)</option>
+        <option value="subClass">Nach Stammklasse &amp; Name</option>
+      </select>
+    </div>
+  </div>
+
+  <!-- Categories & Weights -->
+  <div class="categories-panel">
+    <div class="panel-header">
+      <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+        <span class="panel-title">Notenkategorien &amp; Gewichtung</span>
+        <span id="weightBadge" class="weight-warning weight-ok">Summe: 100 %</span>
+      </div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button class="btn btn-sm" onclick="openCategoriesModal()">⚖️ Kategorien &amp; Gewichtung anpassen</button>
+        <button class="btn btn-primary btn-sm" onclick="openAssessmentModal(null)">+ Leistungsnachweis / Note</button>
+      </div>
+    </div>
+    <div class="category-list" id="categoryList"></div>
+  </div>
+
+  <!-- Main Gradebook Table -->
+  <div class="table-card">
+    <div class="table-toolbar">
+      <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+        <button class="btn btn-sm" onclick="openAddStudentsModal()">+ Schüler / Kürzel hinzufügen</button>
+        <button class="btn btn-sm" onclick="exportCourseCSV()">📄 Als Excel / CSV exportieren</button>
+      </div>
+      <span class="hint" style="margin:0;">Tipp: Klick auf einen Eintrag in der ersten Spalte ändert Kürzel/Name oder Stammklasse.</span>
+    </div>
+
+    <div class="table-wrapper">
+      <table id="gradeTable">
+        <thead id="gradeTableHead"></thead>
+        <tbody id="gradeTableBody"></tbody>
+        <tfoot id="gradeTableFoot"></tfoot>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: Supabase Cloud-Sync Setup & Login -->
+<div class="modal-backdrop" id="cloudModal">
+  <div class="modal">
+    <div class="modal-header">
+      <h2>☁️ Echtzeit Cloud-Sync (Supabase)</h2>
+      <button class="icon-btn" onclick="closeModal('cloudModal')">✕</button>
+    </div>
+
+    <!-- Step 1: Project URL & Anon Key -->
+    <div class="form-group" style="background:var(--surface-alt); padding:14px; border-radius:10px; border:1px solid var(--border);">
+      <strong style="font-size:13.5px; display:block; margin-bottom:6px;">Schritt 1: Supabase-Projekt verbinden (einmalig pro Gerät)</strong>
+      <div class="form-group" style="margin-bottom:10px;">
+        <label style="font-size:12px;">Supabase Project URL</label>
+        <input type="url" id="sbUrlInput" class="form-control" placeholder="https://deinprojekt.supabase.co" />
+      </div>
+      <div class="form-group" style="margin-bottom:10px;">
+        <label style="font-size:12px;">Supabase Anon Public Key</label>
+        <input type="text" id="sbKeyInput" class="form-control" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." />
+      </div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+        <button class="btn btn-primary btn-sm" onclick="saveSupabaseConfig()">Zugangsdaten speichern</button>
+        <button class="btn btn-sm" onclick="toggleSqlHelper()">📋 SQL-Tabellenbefehl anzeigen</button>
+      </div>
+
+      <div id="sqlHelperBox" style="display:none; margin-top:10px;">
+        <p class="hint">Diesen Befehl einmalig im <strong>Supabase SQL Editor</strong> einfügen und auf <em>Run</em> klicken:</p>
+        <div class="sql-box" id="sqlCodeBlock">create table if not exists user_gradebooks (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  state jsonb not null,
+  updated_at timestamptz not null default now()
+);
+alter table user_gradebooks enable row level security;
+create policy "Eigene Noten verwalten" on user_gradebooks for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+alter publication supabase_realtime add table user_gradebooks;</div>
+        <button class="btn btn-sm" style="margin-top:6px;" onclick="copySqlScript()">SQL-Befehl kopieren</button>
+      </div>
+    </div>
+
+    <!-- Step 2: Login / Account -->
+    <div id="cloudAuthSection" class="form-group" style="background:var(--primary-soft); padding:14px; border-radius:10px; border:1px solid #bfdbfe;">
+      <strong style="font-size:13.5px; color:var(--primary-hover); display:block; margin-bottom:6px;">Schritt 2: Lehrer-Konto anmelden (synchronisiert alle Geräte)</strong>
+
+      <div id="cloudLoggedOutView">
+        <div class="form-row">
+          <div class="form-group" style="margin-bottom:8px;">
+            <label style="font-size:12px;">E-Mail-Adresse</label>
+            <input type="email" id="authEmailInput" class="form-control" placeholder="lehrer@beispiel.de" />
+          </div>
+          <div class="form-group" style="margin-bottom:8px;">
+            <label style="font-size:12px;">Passwort (min. 6 Zeichen)</label>
+            <input type="password" id="authPasswordInput" class="form-control" placeholder="••••••••" />
+          </div>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:4px;">
+          <button class="btn btn-primary btn-sm" onclick="handleSupabaseLogin()">Anmelden</button>
+          <button class="btn btn-sm" onclick="handleSupabaseSignup()">Neu registrieren</button>
+        </div>
+      </div>
+
+      <div id="cloudLoggedInView" style="display:none;">
+        <p style="font-size:13px; color:#1e3a8a; margin-bottom:10px;">
+          ✅ Angemeldet als: <strong id="loggedInEmailDisplay"></strong><br/>
+          <span style="font-size:12px;">Änderungen werden in Echtzeit zwischen Windows, iPhone und iPad abgeglichen.</span>
+        </p>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button class="btn btn-primary btn-sm" onclick="forceCloudSyncNow()">🔄 Jetzt sofort abgleichen</button>
+          <button class="btn btn-danger btn-sm" onclick="handleSupabaseLogout()">Abmelden</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal-footer">
+      <button class="btn btn-primary" onclick="closeModal('cloudModal')">Schließen</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: Local Backup & Snapshots -->
+<div class="modal-backdrop" id="backupModal">
+  <div class="modal">
+    <div class="modal-header">
+      <h2>💾 Lokale Sicherung &amp; Wiederherstellung</h2>
+      <button class="icon-btn" onclick="closeModal('backupModal')">✕</button>
+    </div>
+
+    <div class="form-group">
+      <strong style="font-size:13.5px; display:block; margin-bottom:6px;">1. Datei-Backup exportieren / importieren (.json)</strong>
+      <p class="hint" style="margin-bottom:8px;">Zusätzliche lokale Sicherheitskopie unabhängig von der Cloud.</p>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button class="btn btn-success" onclick="exportJSONBackup()">⬇️ Backup speichern (.json)</button>
+        <label class="btn" style="cursor:pointer;">
+          ⬆️ Backup laden (.json)
+          <input type="file" accept=".json" style="display:none;" onchange="importJSONBackup(event)" />
+        </label>
+      </div>
+    </div>
+
+    <div class="form-group">
+      <strong style="font-size:13.5px; display:block; margin-bottom:6px;">2. Automatische Wiederherstellungspunkte (lokal)</strong>
+      <p class="hint" style="margin-bottom:8px;">Die App legt bei Änderungen automatisch lokale Sicherheitskopien an, falls du dich einmal vertippt hast.</p>
+      <div id="snapshotsList"></div>
+    </div>
+
+    <div class="modal-footer">
+      <button class="btn btn-primary" onclick="closeModal('backupModal')">Schließen</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: Course Create / Edit -->
+<div class="modal-backdrop" id="courseModal">
+  <div class="modal">
+    <div class="modal-header">
+      <h2 id="courseModalTitle">Neuen Kurs anlegen</h2>
+      <button class="icon-btn" onclick="closeModal('courseModal')">✕</button>
+    </div>
+    <div class="form-group">
+      <label>Kurs- / Klassenname</label>
+      <input type="text" id="courseNameInput" class="form-control" placeholder="z. B. Englisch 6a oder Kurs 6a/6b" />
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label>Schuljahr / Halbjahr</label>
+        <input type="text" id="courseTermInput" class="form-control" placeholder="z. B. 2026/27 – 1. Hj." />
+      </div>
+      <div class="form-group">
+        <label>Notensystem</label>
+        <select id="courseScaleInput" class="form-control">
+          <option value="1-6">Noten 1 bis 6 (inkl. + / - Tendenzen)</option>
+          <option value="0-15">Oberstufenpunkte (0 bis 15 Punkte)</option>
+        </select>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button id="deleteCourseBtn" class="btn btn-danger" style="margin-right:auto; display:none;" onclick="requestDeleteCurrentCourse()">Kurs löschen</button>
+      <button class="btn" onclick="closeModal('courseModal')">Abbrechen</button>
+      <button class="btn btn-primary" onclick="saveCourse()">Speichern</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: Categories & Weights -->
+<div class="modal-backdrop" id="categoriesModal">
+  <div class="modal">
+    <div class="modal-header">
+      <h2>Kategorien &amp; Gewichtung</h2>
+      <button class="icon-btn" onclick="closeModal('categoriesModal')">✕</button>
+    </div>
+    <p class="hint" style="margin-bottom:12px;">Lege fest, mit wie viel Prozent jede Kategorie in die Gesamtnote einfließt (idealerweise zusammen 100 %).</p>
+    <div id="categoriesEditorList"></div>
+    <button class="btn btn-sm" onclick="addCategoryRow()">+ Weitere Kategorie hinzufügen</button>
+    <div class="modal-footer">
+      <button class="btn" onclick="closeModal('categoriesModal')">Abbrechen</button>
+      <button class="btn btn-primary" onclick="saveCategories()">Übernehmen</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: Assessment Create / Edit -->
+<div class="modal-backdrop" id="assessmentModal">
+  <div class="modal">
+    <div class="modal-header">
+      <h2 id="assessmentModalTitle">Neuer Leistungsnachweis</h2>
+      <button class="icon-btn" onclick="closeModal('assessmentModal')">✕</button>
+    </div>
+    <div class="form-group">
+      <label>Bezeichnung</label>
+      <input type="text" id="assTitleInput" class="form-control" placeholder="z. B. Klassenarbeit 1, Vokabeltest Unit 2, Epochalnote" />
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label>Kategorie</label>
+        <select id="assCatInput" class="form-control"></select>
+      </div>
+      <div class="form-group">
+        <label>Gewichtung innerhalb der Kategorie</label>
+        <input type="number" step="0.25" min="0.25" id="assWeightInput" class="form-control" value="1" />
+        <span class="hint">1 = einfach, 2 = doppelt, 0.5 = halb</span>
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label>Datum</label>
+        <input type="date" id="assDateInput" class="form-control" />
+      </div>
+      <div class="form-group">
+        <label>Bewertungsart</label>
+        <select id="assModeInput" class="form-control" onchange="toggleMaxPointsField()">
+          <option value="direct">Direkte Noten- / Punkteeingabe</option>
+          <option value="points">Rohpunkte → Note automatisch berechnen</option>
+        </select>
+      </div>
+    </div>
+    <div class="form-group" id="maxPointsGroup" style="display:none;">
+      <label>Maximalpunktzahl (für automatische Umrechnung)</label>
+      <input type="number" min="1" step="0.5" id="assMaxPointsInput" class="form-control" value="30" />
+      <span class="hint">Linearer Standard-Schlüssel (50 % = Note 4,0 / 5 Punkte).</span>
+    </div>
+    <div class="modal-footer">
+      <button id="deleteAssBtn" class="btn btn-danger" style="margin-right:auto; display:none;" onclick="requestDeleteEditingAssessment()">Spalte löschen</button>
+      <button class="btn" onclick="closeModal('assessmentModal')">Abbrechen</button>
+      <button class="btn btn-primary" onclick="saveAssessment()">Speichern</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: Add Students -->
+<div class="modal-backdrop" id="addStudentsModal">
+  <div class="modal">
+    <div class="modal-header">
+      <h2>Schülerinnen &amp; Schüler hinzufügen</h2>
+      <button class="icon-btn" onclick="closeModal('addStudentsModal')">✕</button>
+    </div>
+    <div class="form-group">
+      <label>Standard-Stammklasse für diese Gruppe (optional)</label>
+      <input type="text" id="defaultSubClassInput" class="form-control" placeholder="z. B. 6a (leer lassen bei Einzelklasse)" />
+      <span class="hint">Du kannst die Stammklasse auch direkt hinter jedem Eintrag angeben: <code>S01 (6a)</code> oder <code>B., Lu.; 6b</code></span>
+    </div>
+    <div class="form-group">
+      <label>Kürzel oder Namen (ein Eintrag pro Zeile)</label>
+      <textarea id="studentsTextarea" rows="7" class="form-control" placeholder="S01 – B., Lu. (6a)&#10;S02 – F., Em. (6b)&#10;S03 – W., Jo. (6a)"></textarea>
+    </div>
+    <div class="modal-footer">
+      <button class="btn" onclick="closeModal('addStudentsModal')">Abbrechen</button>
+      <button class="btn btn-primary" onclick="saveAddedStudents()">Hinzufügen</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: Edit Single Student -->
+<div class="modal-backdrop" id="editStudentModal">
+  <div class="modal">
+    <div class="modal-header">
+      <h2>Eintrag bearbeiten</h2>
+      <button class="icon-btn" onclick="closeModal('editStudentModal')">✕</button>
+    </div>
+    <div class="form-group">
+      <label>Kürzel / Name</label>
+      <input type="text" id="editStudentNameInput" class="form-control" />
+    </div>
+    <div class="form-group">
+      <label>Stammklasse (optional)</label>
+      <input type="text" id="editStudentSubClassInput" class="form-control" placeholder="z. B. 6a oder 6b" />
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-danger" style="margin-right:auto;" onclick="requestDeleteEditingStudent()">Entfernen</button>
+      <button class="btn" onclick="closeModal('editStudentModal')">Abbrechen</button>
+      <button class="btn btn-primary" onclick="saveEditedStudent()">Speichern</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: Custom Confirm Dialog -->
+<div class="modal-backdrop" id="confirmModal">
+  <div class="modal confirm-box">
+    <div class="modal-header">
+      <h2 id="confirmTitle">Bestätigung</h2>
+      <button class="icon-btn" onclick="closeModal('confirmModal')">✕</button>
+    </div>
+    <p id="confirmMessage" style="font-size:14px; color:var(--text); margin-bottom:8px;"></p>
+    <div class="modal-footer">
+      <button class="btn" onclick="closeModal('confirmModal')">Abbrechen</button>
+      <button id="confirmActionBtn" class="btn btn-danger">Ja, ausführen</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script>
+  const STORAGE_KEY = 'notenmanager_pro_v2';
+  const SNAPSHOTS_KEY = 'notenmanager_pro_snapshots_v2';
+  const SUPABASE_CFG_KEY = 'notenmanager_supabase_cfg_v1';
+
+  const CAT_COLORS = ['#2563eb', '#16a34a', '#d97706', '#9333ea', '#0891b2', '#e11d48'];
+  const SUBCLASS_STYLES = [
+    { bg: '#dbeafe', fg: '#1e40af' },
+    { bg: '#fce7f3', fg: '#9d174d' },
+    { bg: '#dcfce7', fg: '#166534' },
+    { bg: '#fef3c7', fg: '#92400e' },
+    { bg: '#f3e8ff', fg: '#6b21a8' }
+  ];
+
+  let state = {
+    activeCourseId: null,
+    privacyMode: false,
+    subClassFilter: 'ALL',
+    sortMode: 'subClass',
+    updatedAt: null,
+    courses: []
+  };
+
+  let editingCourse = false;
+  let editingAssessmentId = null;
+  let editingStudentId = null;
+  let lastSnapshotTime = 0;
+  let pendingConfirmAction = null;
+
+  /* Supabase Sync Variables */
+  let supabaseClient = null;
+  let currentUser = null;
+  let realtimeChannel = null;
+  let cloudPushTimer = null;
+  let isApplyingRemote = false;
+
+  /* Generate crisp Apple Touch Icon & PWA Manifest dynamically for iOS & Windows */
+  function initPwaAssets() {
+    try {
+      const canvas = document.createElement('canvas');
+      canvas.width = 192;
+      canvas.height = 192;
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        const grad = ctx.createLinearGradient(0, 0, 192, 192);
+        grad.addColorStop(0, '#2563eb');
+        grad.addColorStop(1, '#1d4ed8');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, 192, 192);
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 112px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('N', 96, 102);
+
+        const iconDataUrl = canvas.toDataURL('image/png');
+        const touchLink = document.getElementById('appleTouchIcon');
+        if (touchLink) touchLink.href = iconDataUrl;
+
+        const manifestObj = {
+          name: 'NotenManager Pro',
+          short_name: 'NotenManager',
+          start_url: '.',
+          display: 'standalone',
+          background_color: '#f4f6fa',
+          theme_color: '#2563eb',
+          icons: [
+            { src: iconDataUrl, sizes: '192x192', type: 'image/png' }
+          ]
+        };
+        const manifestBlob = new Blob([JSON.stringify(manifestObj)], { type: 'application/manifest+json' });
+        const manifestLink = document.getElementById('pwaManifest');
+        if (manifestLink) manifestLink.href = URL.createObjectURL(manifestBlob);
+      }
+    } catch (e) {}
+  }
+
+  function uid(prefix = 'id') {
+    return prefix + '_' + Math.random().toString(36).slice(2, 9);
+  }
+
+  function createDefaultData() {
+    const c1Id = uid('course');
+    const catSchrift = uid('cat');
+    const catMuend = uid('cat');
+    const catTest = uid('cat');
+
+    const a1 = uid('ass');
+    const a2 = uid('ass');
+    const a3 = uid('ass');
+
+    const s1 = uid('stu'), s2 = uid('stu'), s3 = uid('stu'), s4 = uid('stu'), s5 = uid('stu');
+
+    return {
+      activeCourseId: c1Id,
+      privacyMode: false,
+      subClassFilter: 'ALL',
+      sortMode: 'subClass',
+      updatedAt: new Date().toISOString(),
+      courses: [
+        {
+          id: c1Id,
+          name: 'Englisch Kurs 6a/6b',
+          term: '2026/27 – 1. Hj.',
+          scale: '1-6',
+          categories: [
+            { id: catSchrift, name: 'Klassenarbeiten', weight: 50, color: '#2563eb' },
+            { id: catMuend, name: 'Mündlich / Epochal', weight: 30, color: '#16a34a' },
+            { id: catTest, name: 'Vokabel- & Grammatiktests', weight: 20, color: '#d97706' }
+          ],
+          assessments: [
+            { id: a1, title: 'KA 1: Past Simple', categoryId: catSchrift, weight: 1, date: '2026-10-14', mode: 'points', maxPoints: 40 },
+            { id: a2, title: 'Mitarbeit Sept–Nov', categoryId: catMuend, weight: 1, date: '2026-11-12', mode: 'direct', maxPoints: 0 },
+            { id: a3, title: 'Vokabeltest Unit 1', categoryId: catTest, weight: 1, date: '2026-09-28', mode: 'points', maxPoints: 20 }
+          ],
+          students: [
+            { id: s1, name: 'S01 – B., Lu.', subClass: '6a', grades: { [a1]: '34', [a2]: '2+', [a3]: '18' } },
+            { id: s2, name: 'S02 – F., Em.', subClass: '6b', grades: { [a1]: '38', [a2]: '1-', [a3]: '19.5' } },
+            { id: s3, name: 'S03 – K., Em.', subClass: '6a', grades: { [a1]: '27', [a2]: '3', [a3]: '14' } },
+            { id: s4, name: 'S04 – L., Ha.', subClass: '6b', grades: { [a1]: '31', [a2]: '2', [a3]: '16' } },
+            { id: s5, name: 'S05 – W., Jo.', subClass: '6a', grades: { [a1]: '21', [a2]: '3-', [a3]: '11' } }
+          ]
+        }
+      ]
+    };
+  }
+
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && Array.isArray(parsed.courses) && parsed.courses.length > 0) {
+          state = { ...state, ...parsed };
+          return;
+        }
+      }
+    } catch (e) {
+      console.error('Fehler beim Laden:', e);
+    }
+    state = createDefaultData();
+    persistState(false);
+  }
+
+  function setStatusBadge(mode, text) {
+    const statusEl = document.getElementById('saveStatus');
+    const textEl = document.getElementById('saveStatusText');
+    statusEl.className = 'save-status ' + mode;
+    textEl.textContent = text;
+  }
+
+  function persistState(markChanged = true) {
+    if (markChanged && !isApplyingRemote) {
+      state.updatedAt = new Date().toISOString();
+      createSnapshotIfDue();
+    }
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch (e) {
+      showToast('Warnung: Lokaler Speicher voll!');
+    }
+
+    const nowStr = new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+
+    if (supabaseClient && currentUser) {
+      if (markChanged && !isApplyingRemote) {
+        setStatusBadge('syncing', '🔄 Synchronisiere...');
+        scheduleCloudPush();
+      } else {
+        setStatusBadge('', `☁️ Online synchronisiert (${nowStr})`);
+      }
+    } else {
+      setStatusBadge('offline-local', `📴 Offline (lokal ${nowStr})`);
+    }
+  }
+
+  function createSnapshotIfDue() {
+    const now = Date.now();
+    if (now - lastSnapshotTime < 15000) return;
+    lastSnapshotTime = now;
+    try {
+      const snaps = JSON.parse(localStorage.getItem(SNAPSHOTS_KEY) || '[]');
+      snaps.unshift({
+        ts: now,
+        label: new Date(now).toLocaleString('de-DE'),
+        data: JSON.stringify(state)
+      });
+      localStorage.setItem(SNAPSHOTS_KEY, JSON.stringify(snaps.slice(0, 10)));
+    } catch (e) {}
+  }
+
+  /* =========================================================
+     SUPABASE CLOUD SYNC & REALTIME ENGINE
+     ========================================================= */
+  function getSupabaseConfig() {
+    try {
+      return JSON.parse(localStorage.getItem(SUPABASE_CFG_KEY) || 'null');
+    } catch (e) {
+      return null;
+    }
+  }
+
+  async function initSupabase() {
+    const cfg = getSupabaseConfig();
+    if (!cfg || !cfg.url || !cfg.anonKey || !window.supabase) {
+      updateCloudModalUI();
+      return;
+    }
+    try {
+      supabaseClient = window.supabase.createClient(cfg.url, cfg.anonKey);
+      const { data: { session } } = await supabaseClient.auth.getSession();
+      if (session && session.user) {
+        currentUser = session.user;
+        updateCloudModalUI();
+        await pullFromCloud(true);
+        subscribeToCloudRealtime();
+      } else {
+        updateCloudModalUI();
+      }
+
+      supabaseClient.auth.onAuthStateChange(async (event, session) => {
+        currentUser = session ? session.user : null;
+        updateCloudModalUI();
+        if (currentUser) {
+          await pullFromCloud(true);
+          subscribeToCloudRealtime();
+        } else {
+          unsubscribeCloudRealtime();
+          setStatusBadge('offline-local', '📴 Offline (nicht angemeldet)');
+        }
+      });
+    } catch (err) {
+      console.error('Supabase Init Fehler:', err);
+      setStatusBadge('unsaved-cloud', '⚠️ Cloud-Verbindungsfehler');
+    }
+  }
+
+  function scheduleCloudPush() {
+    clearTimeout(cloudPushTimer);
+    cloudPushTimer = setTimeout(() => {
+      pushToCloud();
+    }, 800);
+  }
+
+  async function pushToCloud() {
+    if (!supabaseClient || !currentUser) return;
+    try {
+      setStatusBadge('syncing', '🔄 Synchronisiere...');
+      const payload = {
+        user_id: currentUser.id,
+        state: state,
+        updated_at: state.updatedAt || new Date().toISOString()
+      };
+      const { error } = await supabaseClient
+        .from('user_gradebooks')
+        .upsert(payload, { onConflict: 'user_id' });
+
+      if (error) throw error;
+      const nowStr = new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+      setStatusBadge('', `☁️ Online synchronisiert (${nowStr})`);
+    } catch (err) {
+      console.error('Cloud Push Fehler:', err);
+      setStatusBadge('unsaved-cloud', '⚠️ Offline gespeichert (Sync wartet)');
+    }
+  }
+
+  async function pullFromCloud(pushIfEmpty = false) {
+    if (!supabaseClient || !currentUser) return;
+    try {
+      setStatusBadge('syncing', '🔄 Lade Cloud-Stand...');
+      const { data, error } = await supabaseClient
+        .from('user_gradebooks')
+        .select('state, updated_at')
+        .eq('user_id', currentUser.id)
+        .maybeSingle();
+
+      if (error) throw error;
+
+      if (data && data.state && Array.isArray(data.state.courses)) {
+        const remoteTime = new Date(data.updated_at || data.state.updatedAt || 0).getTime();
+        const localTime = new Date(state.updatedAt || 0).getTime();
+
+        if (remoteTime > localTime + 500) {
+          isApplyingRemote = true;
+          state = { ...state, ...data.state, updatedAt: data.updated_at || data.state.updatedAt };
+          persistState(false);
+          render();
+          isApplyingRemote = false;
+          showToast('☁️ Neuer Notenstand aus der Cloud geladen!');
+        } else if (localTime > remoteTime + 1000 && pushIfEmpty) {
+          await pushToCloud();
+        }
+      } else if (pushIfEmpty) {
+        await pushToCloud();
+      }
+
+      const nowStr = new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+      setStatusBadge('', `☁️ Online synchronisiert (${nowStr})`);
+    } catch (err) {
+      console.error('Cloud Pull Fehler:', err);
+      setStatusBadge('unsaved-cloud', '⚠️ Cloud-Abruf fehlgeschlagen');
+    }
+  }
+
+  function subscribeToCloudRealtime() {
+    if (!supabaseClient || !currentUser) return;
+    unsubscribeCloudRealtime();
+    realtimeChannel = supabaseClient
+      .channel('gradebook_sync_' + currentUser.id)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'user_gradebooks',
+          filter: `user_id=eq.${currentUser.id}`
+        },
+        (payload) => {
+          const rec = payload.new;
+          if (!rec || !rec.state) return;
+          const remoteTime = new Date(rec.updated_at || rec.state.updatedAt || 0).getTime();
+          const localTime = new Date(state.updatedAt || 0).getTime();
+          if (remoteTime > localTime + 500) {
+            isApplyingRemote = true;
+            state = { ...state, ...rec.state, updatedAt: rec.updated_at || rec.state.updatedAt };
+            persistState(false);
+            render();
+            isApplyingRemote = false;
+            showToast('🔄 Live-Update von anderem Gerät empfangen');
+          }
+        }
+      )
+      .subscribe();
+  }
+
+  function unsubscribeCloudRealtime() {
+    if (realtimeChannel && supabaseClient) {
+      supabaseClient.removeChannel(realtimeChannel);
+      realtimeChannel = null;
+    }
+  }
+
+  /* Auto-Pull when app comes back into focus on iPhone / iPad / Windows */
+  window.addEventListener('focus', () => {
+    if (supabaseClient && currentUser) pullFromCloud(false);
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && supabaseClient && currentUser) {
+      pullFromCloud(false);
+    }
+  });
+  window.addEventListener('online', () => {
+    if (supabaseClient && currentUser) pushToCloud();
+  });
+
+  /* Cloud Modal Actions */
+  function openCloudModal() {
+    const cfg = getSupabaseConfig() || { url: '', anonKey: '' };
+    document.getElementById('sbUrlInput').value = cfg.url || '';
+    document.getElementById('sbKeyInput').value = cfg.anonKey || '';
+    updateCloudModalUI();
+    openModal('cloudModal');
+  }
+
+  function updateCloudModalUI() {
+    const loggedOutEl = document.getElementById('cloudLoggedOutView');
+    const loggedInEl = document.getElementById('cloudLoggedInView');
+    if (currentUser) {
+      loggedOutEl.style.display = 'none';
+      loggedInEl.style.display = 'block';
+      document.getElementById('loggedInEmailDisplay').textContent = currentUser.email || '';
+    } else {
+      loggedOutEl.style.display = 'block';
+      loggedInEl.style.display = 'none';
+    }
+  }
+
+  async function saveSupabaseConfig() {
+    const url = document.getElementById('sbUrlInput').value.trim();
+    const anonKey = document.getElementById('sbKeyInput').value.trim();
+    if (!url || !anonKey) return showToast('Bitte Project URL und Anon Key eingeben.');
+    localStorage.setItem(SUPABASE_CFG_KEY, JSON.stringify({ url, anonKey }));
+    showToast('Supabase-Verbindung gespeichert. Jetzt anmelden.');
+    await initSupabase();
+  }
+
+  async function handleSupabaseLogin() {
+    if (!supabaseClient) return showToast('Bitte zuerst oben URL und Anon Key speichern.');
+    const email = document.getElementById('authEmailInput').value.trim();
+    const password = document.getElementById('authPasswordInput').value;
+    if (!email || !password) return showToast('Bitte E-Mail und Passwort eingeben.');
+
+    const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
+    if (error) {
+      showToast('Anmeldung fehlgeschlagen: ' + error.message);
+    } else {
+      currentUser = data.user;
+      updateCloudModalUI();
+      await pullFromCloud(true);
+      subscribeToCloudRealtime();
+      showToast('✅ Erfolgreich angemeldet!');
+    }
+  }
+
+  async function handleSupabaseSignup() {
+    if (!supabaseClient) return showToast('Bitte zuerst oben URL und Anon Key speichern.');
+    const email = document.getElementById('authEmailInput').value.trim();
+    const password = document.getElementById('authPasswordInput').value;
+    if (!email || password.length < 6) return showToast('Bitte E-Mail und Passwort (min. 6 Zeichen) eingeben.');
+
+    const { data, error } = await supabaseClient.auth.signUp({ email, password });
+    if (error) {
+      showToast('Registrierung fehlgeschlagen: ' + error.message);
+    } else if (data.session) {
+      currentUser = data.user;
+      updateCloudModalUI();
+      await pushToCloud();
+      subscribeToCloudRealtime();
+      showToast('✅ Konto erstellt & angemeldet!');
+    } else {
+      showToast('Registriert! Bitte ggf. E-Mail bestätigen und anmelden.');
+    }
+  }
+
+  async function handleSupabaseLogout() {
+    if (!supabaseClient) return;
+    await supabaseClient.auth.signOut();
+    currentUser = null;
+    unsubscribeCloudRealtime();
+    updateCloudModalUI();
+    setStatusBadge('offline-local', '📴 Offline (abgemeldet)');
+    showToast('Abgemeldet.');
+  }
+
+  async function forceCloudSyncNow() {
+    await pullFromCloud(true);
+    await pushToCloud();
+    showToast('☁️ Synchronisation abgeschlossen.');
+  }
+
+  function toggleSqlHelper() {
+    const box = document.getElementById('sqlHelperBox');
+    box.style.display = box.style.display === 'none' ? 'block' : 'none';
+  }
+
+  function copySqlScript() {
+    const text = document.getElementById('sqlCodeBlock').textContent;
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    document.body.removeChild(ta);
+    showToast('SQL-Befehl in Zwischenablage kopiert!');
+  }
+
+  /* =========================================================
+     GRADEBOOK LOGIC
+     ========================================================= */
+  function getActiveCourse() {
+    return state.courses.find(c => c.id === state.activeCourseId) || state.courses[0];
+  }
+
+  function parseGradeValue(raw, scale, assessment) {
+    if (raw === undefined || raw === null) return null;
+    const str = String(raw).trim().replace(',', '.');
+    if (str === '') return null;
+
+    if (assessment && assessment.mode === 'points' && assessment.maxPoints > 0) {
+      const pts = parseFloat(str);
+      if (isNaN(pts) || pts < 0) return null;
+      const ratio = Math.min(1, pts / assessment.maxPoints);
+      if (scale === '1-6') {
+        const grade = 6 - 5 * ratio;
+        return Math.max(1, Math.min(6, grade));
+      } else {
+        return Math.max(0, Math.min(15, ratio * 15));
+      }
+    }
+
+    if (scale === '1-6') {
+      const match = str.match(/^([1-6])([+-])?$/);
+      if (match) {
+        let val = parseFloat(match[1]);
+        if (match[2] === '+') val -= 0.33;
+        if (match[2] === '-') val += 0.33;
+        return Math.max(1, Math.min(6, val));
+      }
+      const num = parseFloat(str);
+      if (!isNaN(num) && num >= 1 && num <= 6) return num;
+      return null;
+    } else {
+      const num = parseFloat(str);
+      if (!isNaN(num) && num >= 0 && num <= 15) return num;
+      return null;
+    }
+  }
+
+  function formatGrade(val, scale) {
+    if (val === null || val === undefined || isNaN(val)) return '–';
+    return val.toFixed(2).replace('.', ',');
+  }
+
+  function gradeColorClass(val, scale) {
+    if (val === null || isNaN(val)) return '';
+    if (scale === '1-6') {
+      if (val <= 2.4) return 'grade-good';
+      if (val <= 4.0) return 'grade-mid';
+      return 'grade-bad';
+    } else {
+      if (val >= 10) return 'grade-good';
+      if (val >= 5) return 'grade-mid';
+      return 'grade-bad';
+    }
+  }
+
+  function computeStudentResults(course, student) {
+    const catAverages = {};
+    let weightedSum = 0;
+    let activeWeightSum = 0;
+
+    course.categories.forEach(cat => {
+      const catAss = course.assessments.filter(a => a.categoryId === cat.id);
+      let sum = 0;
+      let wSum = 0;
+      catAss.forEach(ass => {
+        const val = parseGradeValue(student.grades[ass.id], course.scale, ass);
+        if (val !== null) {
+          const w = Number(ass.weight) || 1;
+          sum += val * w;
+          wSum += w;
+        }
+      });
+      if (wSum > 0) {
+        const avg = sum / wSum;
+        catAverages[cat.id] = avg;
+        const catW = Number(cat.weight) || 0;
+        if (catW > 0) {
+          weightedSum += avg * catW;
+          activeWeightSum += catW;
+        }
+      } else {
+        catAverages[cat.id] = null;
+      }
+    });
+
+    const total = activeWeightSum > 0 ? weightedSum / activeWeightSum : null;
+    return { catAverages, total };
+  }
+
+  function formatDisplayName(fullName) {
+    if (!state.privacyMode) return fullName;
+    const parts = fullName.split(',').map(s => s.trim());
+    if (parts.length === 2) {
+      return `${parts[0].charAt(0)}., ${parts[1].charAt(0)}.`;
+    }
+    return fullName.split(/\s+/).map(p => p.charAt(0) + '.').join(' ');
+  }
+
+  function togglePrivacyMode() {
+    state.privacyMode = !state.privacyMode;
+    persistState(false);
+    render();
+  }
+
+  function getUniqueSubClasses(course) {
+    const set = new Set();
+    course.students.forEach(s => {
+      if (s.subClass && s.subClass.trim()) set.add(s.subClass.trim());
+    });
+    return Array.from(set).sort();
+  }
+
+  function getSubClassBadgeStyle(subClass, uniqueList) {
+    const idx = Math.max(0, uniqueList.indexOf(subClass)) % SUBCLASS_STYLES.length;
+    return SUBCLASS_STYLES[idx];
+  }
+
+  function setSubClassFilter(val) {
+    state.subClassFilter = val;
+    render();
+  }
+
+  function changeSortMode(val) {
+    state.sortMode = val;
+    persistState(false);
+    render();
+  }
+
+  function render() {
+    const course = getActiveCourse();
+    if (!course) return;
+
+    const privBtn = document.getElementById('privacyToggleBtn');
+    privBtn.textContent = state.privacyMode ? '🙈 Blickschutz: An' : '👁️ Blickschutz: Aus';
+    privBtn.className = state.privacyMode ? 'btn btn-active-privacy' : 'btn';
+
+    const select = document.getElementById('courseSelect');
+    select.innerHTML = state.courses.map(c =>
+      `<option value="${c.id}" ${c.id === course.id ? 'selected' : ''}>${escapeHtml(c.name)} (${escapeHtml(c.term || '')})</option>`
+    ).join('');
+
+    const subClasses = getUniqueSubClasses(course);
+    const subBar = document.getElementById('subClassBar');
+    if (subClasses.length > 0) {
+      subBar.style.display = 'flex';
+      if (state.subClassFilter !== 'ALL' && !subClasses.includes(state.subClassFilter)) {
+        state.subClassFilter = 'ALL';
+      }
+      const pillsHtml = [
+        `<button class="filter-pill ${state.subClassFilter === 'ALL' ? 'active' : ''}" onclick="setSubClassFilter('ALL')">Alle (${course.students.length})</button>`,
+        ...subClasses.map(sc => {
+          const count = course.students.filter(s => (s.subClass || '').trim() === sc).length;
+          return `<button class="filter-pill ${state.subClassFilter === sc ? 'active' : ''}" onclick="setSubClassFilter('${escapeHtml(sc)}')">Klasse ${escapeHtml(sc)} (${count})</button>`;
+        })
+      ].join('');
+      document.getElementById('subClassPills').innerHTML = pillsHtml;
+      document.getElementById('sortSelect').value = state.sortMode;
+    } else {
+      subBar.style.display = 'none';
+      state.subClassFilter = 'ALL';
+    }
+
+    const totalWeight = course.categories.reduce((acc, c) => acc + (Number(c.weight) || 0), 0);
+    const wBadge = document.getElementById('weightBadge');
+    wBadge.textContent = `Summe: ${totalWeight} %`;
+    wBadge.className = 'weight-warning ' + (Math.abs(totalWeight - 100) < 0.01 ? 'weight-ok' : 'weight-warn');
+
+    document.getElementById('categoryList').innerHTML = course.categories.map(cat => `
+      <div class="cat-chip">
+        <span class="cat-dot" style="background:${cat.color};"></span>
+        <span>${escapeHtml(cat.name)}</span>
+        <span class="cat-weight">${cat.weight} %</span>
+      </div>
+    `).join('');
+
+    let visibleStudents = [...course.students];
+    if (state.subClassFilter !== 'ALL') {
+      visibleStudents = visibleStudents.filter(s => (s.subClass || '').trim() === state.subClassFilter);
+    }
+    visibleStudents.sort((a, b) => {
+      if (state.sortMode === 'subClass') {
+        const scA = (a.subClass || 'zzz').toLowerCase();
+        const scB = (b.subClass || 'zzz').toLowerCase();
+        if (scA !== scB) return scA.localeCompare(scB, 'de');
+      }
+      return a.name.localeCompare(b.name, 'de');
+    });
+
+    const allTotals = course.students.map(s => computeStudentResults(course, s).total).filter(v => v !== null);
+    const courseAvg = allTotals.length ? (allTotals.reduce((a, b) => a + b, 0) / allTotals.length) : null;
+
+    let statsHtml = `
+      <div class="stat-pill">Schüler: <strong>${course.students.length}</strong></div>
+      <div class="stat-pill">System: <strong>${course.scale === '1-6' ? 'Noten 1–6' : 'Punkte 0–15'}</strong></div>
+      <div class="stat-pill">Kursschnitt: <strong>${formatGrade(courseAvg, course.scale)}</strong></div>
+    `;
+    if (state.subClassFilter !== 'ALL') {
+      const subTotals = visibleStudents.map(s => computeStudentResults(course, s).total).filter(v => v !== null);
+      const subAvg = subTotals.length ? (subTotals.reduce((a, b) => a + b, 0) / subTotals.length) : null;
+      statsHtml += `<div class="stat-pill" style="background:var(--primary-soft); border-color:#bfdbfe;">Schnitt ${escapeHtml(state.subClassFilter)}: <strong>${formatGrade(subAvg, course.scale)}</strong></div>`;
+    }
+    document.getElementById('courseStats').innerHTML = statsHtml;
+
+    const orderedAssessments = [];
+    course.categories.forEach(cat => {
+      course.assessments.filter(a => a.categoryId === cat.id).forEach(a => orderedAssessments.push({ ...a, category: cat }));
+    });
+
+    const thead = document.getElementById('gradeTableHead');
+    thead.innerHTML = `
+      <tr>
+        <th class="sticky-col">Kürzel / Name ${subClasses.length ? '/ Stammklasse' : ''}</th>
+        ${orderedAssessments.map(ass => `
+          <th>
+            <span class="th-cat-badge" style="background:${ass.category.color};">${escapeHtml(ass.category.name)}</span>
+            <span class="th-title">${escapeHtml(ass.title)}</span>
+            <span class="th-meta">
+              ${ass.mode === 'points' ? `max. ${ass.maxPoints} Pkt.` : 'Direkt'} &bull; Gew. ${ass.weight}x
+            </span>
+            <div class="th-actions">
+              <button class="icon-btn" title="Bearbeiten" onclick="openAssessmentModal('${ass.id}')">✏️</button>
+            </div>
+          </th>
+        `).join('')}
+        ${course.categories.map(cat => `
+          <th class="cat-avg-col">
+            <span class="th-title">Ø ${escapeHtml(cat.name)}</span>
+            <span class="th-meta">${cat.weight} %</span>
+          </th>
+        `).join('')}
+        <th class="total-avg-col">Gesamt</th>
+      </tr>
+    `;
+
+    const tbody = document.getElementById('gradeTableBody');
+    if (visibleStudents.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="${orderedAssessments.length + course.categories.length + 2}" style="padding:24px; color:var(--text-muted);">Keine Einträge in dieser Ansicht vorhanden.</td></tr>`;
+    } else {
+      tbody.innerHTML = visibleStudents.map(stu => {
+        const res = computeStudentResults(course, stu);
+        const sc = (stu.subClass || '').trim();
+        const scStyle = sc ? getSubClassBadgeStyle(sc, subClasses) : null;
+
+        return `
+          <tr>
+            <td class="sticky-col">
+              <div class="student-cell">
+                <div class="student-name-wrap" onclick="openEditStudentModal('${stu.id}')" title="Klicken zum Bearbeiten">
+                  <strong>${escapeHtml(formatDisplayName(stu.name))}</strong>
+                  ${sc ? `<span class="stamm-badge" style="background:${scStyle.bg}; color:${scStyle.fg};">${escapeHtml(sc)}</span>` : ''}
+                </div>
+              </div>
+            </td>
+            ${orderedAssessments.map(ass => {
+              const rawVal = stu.grades[ass.id] ?? '';
+              const parsed = parseGradeValue(rawVal, course.scale, ass);
+              const computedHint = (ass.mode === 'points' && parsed !== null)
+                ? `<span class="computed-grade">Note: ${formatGrade(parsed, course.scale)}</span>`
+                : '';
+              return `
+                <td>
+                  <input
+                    type="text"
+                    inputmode="decimal"
+                    class="grade-input"
+                    value="${escapeHtml(rawVal)}"
+                    placeholder="${ass.mode === 'points' ? 'Pkt' : '–'}"
+                    onchange="updateGrade('${stu.id}', '${ass.id}', this.value)"
+                  />
+                  ${computedHint}
+                </td>
+              `;
+            }).join('')}
+            ${course.categories.map(cat => {
+              const avg = res.catAverages[cat.id];
+              return `<td class="cat-avg-col ${gradeColorClass(avg, course.scale)}">${formatGrade(avg, course.scale)}</td>`;
+            }).join('')}
+            <td class="total-avg-col ${gradeColorClass(res.total, course.scale)}">${formatGrade(res.total, course.scale)}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    const tfoot = document.getElementById('gradeTableFoot');
+    tfoot.innerHTML = `
+      <tr>
+        <td class="sticky-col">Durchschnitt (${state.subClassFilter === 'ALL' ? 'Gesamt' : 'Klasse ' + escapeHtml(state.subClassFilter)})</td>
+        ${orderedAssessments.map(ass => {
+          const vals = visibleStudents.map(s => parseGradeValue(s.grades[ass.id], course.scale, ass)).filter(v => v !== null);
+          const avg = vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
+          return `<td>${formatGrade(avg, course.scale)}</td>`;
+        }).join('')}
+        ${course.categories.map(cat => {
+          const vals = visibleStudents.map(s => computeStudentResults(course, s).catAverages[cat.id]).filter(v => v !== null);
+          const avg = vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
+          return `<td>${formatGrade(avg, course.scale)}</td>`;
+        }).join('')}
+        <td class="total-avg-col">${(() => {
+          const vals = visibleStudents.map(s => computeStudentResults(course, s).total).filter(v => v !== null);
+          const avg = vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
+          return formatGrade(avg, course.scale);
+        })()}</td>
+      </tr>
+    `;
+  }
+
+  /* Custom Confirm Dialog */
+  function showConfirm(title, message, onConfirm) {
+    document.getElementById('confirmTitle').textContent = title;
+    document.getElementById('confirmMessage').textContent = message;
+    pendingConfirmAction = onConfirm;
+    const btn = document.getElementById('confirmActionBtn');
+    btn.onclick = () => {
+      closeModal('confirmModal');
+      if (typeof pendingConfirmAction === 'function') pendingConfirmAction();
+    };
+    openModal('confirmModal');
+  }
+
+  function updateGrade(studentId, assId, value) {
+    const course = getActiveCourse();
+    const stu = course.students.find(s => s.id === studentId);
+    if (!stu) return;
+    const trimmed = value.trim();
+    if (trimmed === '') {
+      delete stu.grades[assId];
+    } else {
+      stu.grades[assId] = trimmed;
+    }
+    persistState(true);
+    render();
+  }
+
+  function switchCourse(courseId) {
+    state.activeCourseId = courseId;
+    state.subClassFilter = 'ALL';
+    persistState(false);
+    render();
+  }
+
+  /* Course Modal */
+  function openCourseModal(isEdit) {
+    editingCourse = isEdit;
+    const course = getActiveCourse();
+    document.getElementById('courseModalTitle').textContent = isEdit ? 'Kurs bearbeiten' : 'Neuen Kurs anlegen';
+    document.getElementById('courseNameInput').value = isEdit ? course.name : '';
+    document.getElementById('courseTermInput').value = isEdit ? (course.term || '') : '2026/27 – 1. Hj.';
+    document.getElementById('courseScaleInput').value = isEdit ? course.scale : '1-6';
+    document.getElementById('deleteCourseBtn').style.display = (isEdit && state.courses.length > 1) ? 'inline-flex' : 'none';
+    openModal('courseModal');
+  }
+
+  function saveCourse() {
+    const name = document.getElementById('courseNameInput').value.trim();
+    if (!name) return showToast('Bitte einen Kursnamen eingeben.');
+    const term = document.getElementById('courseTermInput').value.trim();
+    const scale = document.getElementById('courseScaleInput').value;
+
+    if (editingCourse) {
+      const course = getActiveCourse();
+      course.name = name;
+      course.term = term;
+      course.scale = scale;
+    } else {
+      const newCourse = {
+        id: uid('course'),
+        name,
+        term,
+        scale,
+        categories: [
+          { id: uid('cat'), name: 'Schriftlich', weight: 50, color: '#2563eb' },
+          { id: uid('cat'), name: 'Mündlich', weight: 50, color: '#16a34a' }
+        ],
+        assessments: [],
+        students: []
+      };
+      state.courses.push(newCourse);
+      state.activeCourseId = newCourse.id;
+    }
+    closeModal('courseModal');
+    persistState(true);
+    render();
+    showToast('Kurs gespeichert.');
+  }
+
+  function requestDeleteCurrentCourse() {
+    if (state.courses.length <= 1) return;
+    showConfirm('Kurs löschen', 'Diesen Kurs wirklich unwiderruflich löschen?', () => {
+      state.courses = state.courses.filter(c => c.id !== state.activeCourseId);
+      state.activeCourseId = state.courses[0].id;
+      closeModal('courseModal');
+      persistState(true);
+      render();
+      showToast('Kurs gelöscht.');
+    });
+  }
+
+  /* Categories Modal */
+  function openCategoriesModal() {
+    const course = getActiveCourse();
+    const list = document.getElementById('categoriesEditorList');
+    list.innerHTML = course.categories.map((cat, idx) => renderCategoryEditorRow(cat, idx)).join('');
+    openModal('categoriesModal');
+  }
+
+  function renderCategoryEditorRow(cat, idx) {
+    return `
+      <div class="cat-edit-row" data-cat-id="${cat.id || ''}">
+        <input type="color" value="${cat.color || CAT_COLORS[idx % CAT_COLORS.length]}" style="width:30px; height:34px; border:none; background:none; cursor:pointer;" />
+        <input type="text" class="form-control" value="${escapeHtml(cat.name)}" placeholder="Kategoriename" />
+        <input type="number" class="form-control" value="${cat.weight}" min="0" max="100" step="5" />
+        <button class="btn btn-danger btn-sm" onclick="this.parentElement.remove()">✕</button>
+      </div>
+    `;
+  }
+
+  function addCategoryRow() {
+    const list = document.getElementById('categoriesEditorList');
+    const idx = list.children.length;
+    list.insertAdjacentHTML('beforeend', renderCategoryEditorRow({ id: uid('cat'), name: '', weight: 20, color: CAT_COLORS[idx % CAT_COLORS.length] }, idx));
+  }
+
+  function saveCategories() {
+    const course = getActiveCourse();
+    const rows = Array.from(document.querySelectorAll('#categoriesEditorList .cat-edit-row'));
+    const nextCats = [];
+    rows.forEach(row => {
+      const inputs = row.querySelectorAll('input');
+      const color = inputs[0].value;
+      const name = inputs[1].value.trim();
+      const weight = parseFloat(inputs[2].value) || 0;
+      if (name) {
+        nextCats.push({
+          id: row.dataset.catId || uid('cat'),
+          name,
+          weight,
+          color
+        });
+      }
+    });
+    if (nextCats.length === 0) return showToast('Mindestens eine Kategorie erforderlich.');
+    course.categories = nextCats;
+    closeModal('categoriesModal');
+    persistState(true);
+    render();
+    showToast('Kategorien aktualisiert.');
+  }
+
+  /* Assessment Modal */
+  function openAssessmentModal(assId) {
+    const course = getActiveCourse();
+    editingAssessmentId = assId;
+    const catSelect = document.getElementById('assCatInput');
+    catSelect.innerHTML = course.categories.map(c => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('');
+
+    if (assId) {
+      const ass = course.assessments.find(a => a.id === assId);
+      document.getElementById('assessmentModalTitle').textContent = 'Leistungsnachweis bearbeiten';
+      document.getElementById('assTitleInput').value = ass.title;
+      catSelect.value = ass.categoryId;
+      document.getElementById('assWeightInput').value = ass.weight;
+      document.getElementById('assDateInput').value = ass.date || '';
+      document.getElementById('assModeInput').value = ass.mode || 'direct';
+      document.getElementById('assMaxPointsInput').value = ass.maxPoints || 30;
+      document.getElementById('deleteAssBtn').style.display = 'inline-flex';
+    } else {
+      document.getElementById('assessmentModalTitle').textContent = 'Neuer Leistungsnachweis';
+      document.getElementById('assTitleInput').value = '';
+      document.getElementById('assWeightInput').value = '1';
+      document.getElementById('assDateInput').value = new Date().toISOString().slice(0, 10);
+      document.getElementById('assModeInput').value = 'direct';
+      document.getElementById('assMaxPointsInput').value = '30';
+      document.getElementById('deleteAssBtn').style.display = 'none';
+    }
+    toggleMaxPointsField();
+    openModal('assessmentModal');
+  }
+
+  function toggleMaxPointsField() {
+    const mode = document.getElementById('assModeInput').value;
+    document.getElementById('maxPointsGroup').style.display = mode === 'points' ? 'block' : 'none';
+  }
+
+  function saveAssessment() {
+    const course = getActiveCourse();
+    const title = document.getElementById('assTitleInput').value.trim();
+    if (!title) return showToast('Bitte eine Bezeichnung eingeben.');
+    const payload = {
+      id: editingAssessmentId || uid('ass'),
+      title,
+      categoryId: document.getElementById('assCatInput').value,
+      weight: parseFloat(document.getElementById('assWeightInput').value) || 1,
+      date: document.getElementById('assDateInput').value,
+      mode: document.getElementById('assModeInput').value,
+      maxPoints: parseFloat(document.getElementById('assMaxPointsInput').value) || 30
+    };
+
+    if (editingAssessmentId) {
+      const idx = course.assessments.findIndex(a => a.id === editingAssessmentId);
+      if (idx > -1) course.assessments[idx] = payload;
+    } else {
+      course.assessments.push(payload);
+    }
+    closeModal('assessmentModal');
+    persistState(true);
+    render();
+    showToast('Leistungsnachweis gespeichert.');
+  }
+
+  function requestDeleteEditingAssessment() {
+    if (!editingAssessmentId) return;
+    showConfirm('Notenspalte löschen', 'Diese Notenspalte inkl. aller eingetragenen Noten wirklich löschen?', () => {
+      const course = getActiveCourse();
+      course.assessments = course.assessments.filter(a => a.id !== editingAssessmentId);
+      course.students.forEach(s => delete s.grades[editingAssessmentId]);
+      closeModal('assessmentModal');
+      persistState(true);
+      render();
+      showToast('Spalte gelöscht.');
+    });
+  }
+
+  /* Students Add / Edit */
+  function openAddStudentsModal() {
+    document.getElementById('defaultSubClassInput').value = '';
+    document.getElementById('studentsTextarea').value = '';
+    openModal('addStudentsModal');
+  }
+
+  function saveAddedStudents() {
+    const course = getActiveCourse();
+    const defaultSc = document.getElementById('defaultSubClassInput').value.trim();
+    const lines = document.getElementById('studentsTextarea').value.split('\n').map(l => l.trim()).filter(Boolean);
+    if (lines.length === 0) return showToast('Bitte mindestens einen Eintrag vornehmen.');
+
+    lines.forEach(line => {
+      let name = line;
+      let subClass = defaultSc;
+
+      const parenMatch = line.match(/^(.+?)\s*\(([^)]+)\)\s*$/);
+      const semiMatch = line.match(/^(.+?)\s*;\s*([^;]+)\s*$/);
+
+      if (parenMatch) {
+        name = parenMatch[1].trim();
+        subClass = parenMatch[2].trim();
+      } else if (semiMatch) {
+        name = semiMatch[1].trim();
+        subClass = semiMatch[2].trim();
+      }
+
+      course.students.push({
+        id: uid('stu'),
+        name,
+        subClass,
+        grades: {}
+      });
+    });
+
+    closeModal('addStudentsModal');
+    persistState(true);
+    render();
+    showToast(`${lines.length} Einträge hinzugefügt.`);
+  }
+
+  function openEditStudentModal(stuId) {
+    const course = getActiveCourse();
+    const stu = course.students.find(s => s.id === stuId);
+    if (!stu) return;
+    editingStudentId = stuId;
+    document.getElementById('editStudentNameInput').value = stu.name;
+    document.getElementById('editStudentSubClassInput').value = stu.subClass || '';
+    openModal('editStudentModal');
+  }
+
+  function saveEditedStudent() {
+    const course = getActiveCourse();
+    const stu = course.students.find(s => s.id === editingStudentId);
+    if (!stu) return;
+    const name = document.getElementById('editStudentNameInput').value.trim();
+    if (!name) return showToast('Eintrag darf nicht leer sein.');
+    stu.name = name;
+    stu.subClass = document.getElementById('editStudentSubClassInput').value.trim();
+    closeModal('editStudentModal');
+    persistState(true);
+    render();
+    showToast('Daten aktualisiert.');
+  }
+
+  function requestDeleteEditingStudent() {
+    showConfirm('Eintrag entfernen', 'Diesen Eintrag wirklich aus dem Kurs entfernen?', () => {
+      const course = getActiveCourse();
+      course.students = course.students.filter(s => s.id !== editingStudentId);
+      closeModal('editStudentModal');
+      persistState(true);
+      render();
+      showToast('Eintrag entfernt.');
+    });
+  }
+
+  /* Local Backup & Snapshots */
+  function openBackupModal() {
+    renderSnapshotsList();
+    openModal('backupModal');
+  }
+
+  function exportJSONBackup() {
+    const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `notenmanager_backup_${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast('Backup-Datei gespeichert.');
+  }
+
+  function importJSONBackup(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      try {
+        const imported = JSON.parse(e.target.result);
+        if (!imported || !Array.isArray(imported.courses)) throw new Error('Ungültiges Format');
+        state = { ...state, ...imported };
+        persistState(true);
+        render();
+        closeModal('backupModal');
+        showToast('Notenstand erfolgreich geladen!');
+      } catch (err) {
+        showToast('Fehler: Ungültige Backup-Datei.');
+      }
+    };
+    reader.readAsText(file);
+    event.target.value = '';
+  }
+
+  function renderSnapshotsList() {
+    const container = document.getElementById('snapshotsList');
+    let snaps = [];
+    try { snaps = JSON.parse(localStorage.getItem(SNAPSHOTS_KEY) || '[]'); } catch (e) {}
+    if (snaps.length === 0) {
+      container.innerHTML = '<p class="hint">Noch keine automatischen Wiederherstellungspunkte vorhanden.</p>';
+      return;
+    }
+    container.innerHTML = snaps.map((s, idx) => `
+      <div class="snapshot-item">
+        <span>🕒 ${escapeHtml(s.label)}</span>
+        <button class="btn btn-sm" onclick="requestRestoreSnapshot(${idx})">Wiederherstellen</button>
+      </div>
+    `).join('');
+  }
+
+  function requestRestoreSnapshot(index) {
+    showConfirm('Stand wiederherstellen', 'Aktuellen Stand durch diesen Wiederherstellungspunkt ersetzen?', () => {
+      try {
+        const snaps = JSON.parse(localStorage.getItem(SNAPSHOTS_KEY) || '[]');
+        if (snaps[index]) {
+          state = JSON.parse(snaps[index].data);
+          persistState(true);
+          render();
+          closeModal('backupModal');
+          showToast('Wiederherstellungspunkt geladen.');
+        }
+      } catch (e) {
+        showToast('Fehler beim Wiederherstellen.');
+      }
+    });
+  }
+
+  function exportCourseCSV() {
+    const course = getActiveCourse();
+    const orderedAss = [];
+    course.categories.forEach(cat => {
+      course.assessments.filter(a => a.categoryId === cat.id).forEach(a => orderedAss.push(a));
+    });
+
+    const headers = [
+      'Kürzel / Name',
+      'Stammklasse',
+      ...orderedAss.map(a => a.title),
+      ...course.categories.map(c => `Schnitt ${c.name} (${c.weight}%)`),
+      'Gesamtnote'
+    ];
+
+    const rows = course.students.map(stu => {
+      const res = computeStudentResults(course, stu);
+      return [
+        stu.name,
+        stu.subClass || '',
+        ...orderedAss.map(a => stu.grades[a.id] || ''),
+        ...course.categories.map(c => formatGrade(res.catAverages[c.id], course.scale)),
+        formatGrade(res.total, course.scale)
+      ];
+    });
+
+    const csvContent = '\uFEFF' + [headers, ...rows]
+      .map(r => r.map(cell => `"${String(cell).replace(/"/g, '""')}"`).join(';'))
+      .join('\n');
+
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${course.name.replace(/[^a-z0-9äöüß_-]/gi, '_')}_Noten.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast('CSV-Tabelle exportiert.');
+  }
+
+  /* UI Helpers */
+  function openModal(id) { document.getElementById(id).classList.add('open'); }
+  function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+
+  function showToast(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(t._timer);
+    t._timer = setTimeout(() => t.classList.remove('show'), 2800);
+  }
+
+  function escapeHtml(str) {
+    return String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  initPwaAssets();
+  loadState();
+  render();
+  initSupabase();
+</script>
+</body>
+</html>
